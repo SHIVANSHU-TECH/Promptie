@@ -168,6 +168,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Send a JSON body." }, { status: 400 })
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Send a chat request." }, { status: 400 })
+  }
+  if (JSON.stringify(body).length > 100000) {
+    return NextResponse.json({ error: "Shorten the prompt or conversation." }, { status: 413 })
+  }
   const companyName = typeof body.companyName === "string" ? body.companyName.trim().slice(0, 120) : ""
 
   const turns = asTurns(body.messages)
@@ -222,7 +228,7 @@ export async function POST(request: Request) {
   const templateBody = typeof body.templateBody === "string" ? body.templateBody : ""
   const filledPrompt = typeof body.filledPrompt === "string" ? body.filledPrompt : ""
   const library = asTemplates(body.templates)
-  const groq = new Groq({ apiKey: key })
+  const groq = new Groq({ apiKey: key, timeout: 12000, maxRetries: 0 })
   let sheetContext = ""
   try {
     const matches = searchDirectory(await loadDirectory(), `${last}\n${companyName}`)
@@ -279,11 +285,7 @@ export async function POST(request: Request) {
       }
     }
     return NextResponse.json(parsed)
-  } catch (error) {
-    console.error("Groq chat failed", error)
-    return NextResponse.json({
-      reply: "Groq could not answer. Try again.",
-      prompt: null,
-    })
+  } catch {
+    return NextResponse.json({ error: "Chat is temporarily unavailable. Please retry." }, { status: 503 })
   }
 }
